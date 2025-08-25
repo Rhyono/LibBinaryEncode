@@ -1,11 +1,11 @@
 ;All of the good addons have comments here.
 
 ## Title: LibBinaryEncode
-## APIVersion: 101033
-## Author: |c7f0000Rhyono|r
-## Description: Allows encoding binary to compress it.
-## Version: 1.34
-## AddOnVersion: 34
+## APIVersion: 101046
+## Author: |c7f0000Rhyono|r (Original), |cFFD700dlrgames|r (v1.35.1 Memory Leak Fixes)
+## Description: Allows encoding binary to compress it. Enhanced with LibDebugLogger integration, critical memory leak fixes, and runtime logging controls.
+## Version: 1.36.0
+## AddOnVersion: 36.0
 ## IsLibrary: true
-## SavedVariables: LBE_LOG
+## OptionalDependsOn: LibDebugLogger
 LibBinaryEncode.lua
