@@ -15,19 +15,50 @@ Key Features:
 
 Original Author: Rhyono
 Enhanced by: dlrgames (LibDebugLogger integration, performance improvements, memory leak fixes)
-Version: 1.35.1 - See CHANGELOG.md for detailed version history
-ESO API: 101046
+Version: Dynamic (read from manifest)
+ESO API: Dynamic (read from manifest)
 ]]--
 
+-- Library name constant
+local LIBRARY_NAME = "LibBinaryEncode"
+
+-- Helper function to get addon metadata
+local function GetLibraryMetadata(key, defaultValue)
+    local metadata = GetAddOnMetadata(LIBRARY_NAME, key)
+    return metadata or defaultValue
+end
+
 LBE = {
-name = "LibBinaryEncode",
-author = "Rhyono",
-version = 35.1}
+    name = LIBRARY_NAME,
+    author = GetAddonMetadata(LIBRARY_NAME, "Author"),
+    version = GetAddonMetadata(LIBRARY_NAME, "AddOnVersion"),
+    versionString = GetAddonMetadata(LIBRARY_NAME, "Version"),
+    apiVersion = GetAddonMetadata(LIBRARY_NAME, "APIVersion")
+}
 
 local LibBinaryEncode = LBE
 -- Disable legacy logging system by default to prevent memory leaks
 LibBinaryEncode.logger = false  -- Changed from undeclared to explicitly false
 LibBinaryEncode.prefix = {}
+
+-- Version and compatibility functions
+function LibBinaryEncode:GetVersion()
+    return self.versionString or tostring(self.version)
+end
+
+function LibBinaryEncode:GetNumericVersion()
+    return self.version
+end
+
+function LibBinaryEncode:GetAPIVersion()
+    return self.apiVersion
+end
+
+function LibBinaryEncode:IsCompatibleAPI(requiredAPI)
+    if not requiredAPI then return true end
+    local currentAPI = self.apiVersion or 0
+    return currentAPI >= requiredAPI
+end
 
 -- Debug logging system with LibDebugLogger integration
 LibBinaryEncode.debugLogger = nil
@@ -1170,6 +1201,14 @@ end
 function LibBinaryEncode.OnAddOnLoaded(eventCode,addOnName)
 	if addOnName ~= LibBinaryEncode.name then return end
 	
+	-- Check API compatibility
+	local currentGameAPI = GetAPIVersion()
+	if LibBinaryEncode.apiVersion and currentGameAPI < LibBinaryEncode.apiVersion then
+		LibBinaryEncode:Log(LibBinaryEncode.logLevel.WARNING, 
+			string.format(LIBRARY_NAME .. " expects API %d but game is running API %d. Some features may not work correctly.", 
+				LibBinaryEncode.apiVersion, currentGameAPI))
+	end
+	
 	-- Initialize LibDebugLogger integration
 	InitializeDebugLogger()
 	
@@ -1179,7 +1218,7 @@ function LibBinaryEncode.OnAddOnLoaded(eventCode,addOnName)
 	-- if LibBinaryEncode.Log.messages == nil then LibBinaryEncode.Log.messages = {} end
 	
 	-- Log startup information using the safe modern logging system
-	LibBinaryEncode:LogInfo("LibBinaryEncode v" .. LibBinaryEncode.version .. " loaded successfully")
+	LibBinaryEncode:LogInfo(LIBRARY_NAME .. " v" .. (LibBinaryEncode.versionString or LibBinaryEncode.version) .. " (API " .. (LibBinaryEncode.apiVersion or "unknown") .. ") loaded successfully")
 	LibBinaryEncode:LogInfo("Debug logger available: " .. tostring(LibBinaryEncode.debugLogger ~= nil))
 	LibBinaryEncode:LogInfo("Legacy logging system disabled for memory safety")
 	
@@ -1202,7 +1241,7 @@ SLASH_COMMANDS["/lbe_log"] = function(arg)
     local level = input and levels[input:upper()]
     if level then
         LibBinaryEncode:SetLogLevel(level)
-        d(string.format("LibBinaryEncode log level set to %s (%d)", input and input:upper() or "UNKNOWN", level))
+        d(string.format(LIBRARY_NAME .. " log level set to %s (%d)", input and input:upper() or "UNKNOWN", level))
     else
         d("Usage: /lbe_log [VERBOSE|INFO|WARNING|ERROR|CRITICAL|1-5]")
     end
