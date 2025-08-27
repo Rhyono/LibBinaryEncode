@@ -15,25 +15,20 @@ Key Features:
 
 Original Author: Rhyono
 Enhanced by: dlrgames (LibDebugLogger integration, performance improvements, memory leak fixes)
-Version: Dynamic (read from manifest)
-ESO API: Dynamic (read from manifest)
 ]]--
 
 -- Library name constant
 local LIBRARY_NAME = "LibBinaryEncode"
 
--- Helper function to get addon metadata
-local function GetLibraryMetadata(key, defaultValue)
-    local metadata = GetAddOnMetadata(LIBRARY_NAME, key)
-    return metadata or defaultValue
-end
-
 LBE = {
     name = LIBRARY_NAME,
-    author = GetAddonMetadata(LIBRARY_NAME, "Author"),
-    version = GetAddonMetadata(LIBRARY_NAME, "AddOnVersion"),
-    versionString = GetAddonMetadata(LIBRARY_NAME, "Version"),
-    apiVersion = GetAddonMetadata(LIBRARY_NAME, "APIVersion")
+    author = "Rhyono, dlrgames",
+    version = 1370,
+    versionString = "1.37.0",
+    apiVersion = 101047,
+    config = {
+        showChatMessages = true
+    }
 }
 
 local LibBinaryEncode = LBE
@@ -118,7 +113,7 @@ function LibBinaryEncode:Log(level, message, ...)
 		-- self:AddLog(formattedMessage, false, false)
 		
 		-- Output to chat for errors and critical issues only
-		if level >= self.logLevel.ERROR and CHAT_SYSTEM then
+		if level >= self.logLevel.ERROR and CHAT_SYSTEM and LibBinaryEncode.config.showChatMessages then
 			CHAT_SYSTEM:AddMessage(self.name .. ': ' .. formattedMessage)
 		end
 	end
@@ -170,10 +165,10 @@ end
 function LibBinaryEncode:SetLogLevel(level)
 	if level >= self.logLevel.VERBOSE and level <= self.logLevel.CRITICAL then
 		self.currentLogLevel = level
-		self:LogInfo("Log level set to " .. level)
+	self:LogInfo(zo_strformat(GetString(SI_LBE_LOG_LEVEL_SET), level))
 		return true
 	else
-		self:LogError("Invalid log level: " .. tostring(level))
+	self:LogError(zo_strformat(GetString(SI_LBE_INVALID_LOG_LEVEL), tostring(level)))
 		return false
 	end
 end
@@ -182,10 +177,10 @@ end
 function LibBinaryEncode:SetMaxRecursionDepth(depth)
 	if type(depth) == "number" and depth > 0 and depth <= 1000 then
 		self.maxRecursionDepth = depth
-		self:LogInfo("Maximum recursion depth set to " .. depth)
+	self:LogInfo(zo_strformat(GetString(SI_LBE_RECURSION_DEPTH_SET), depth))
 		return true
 	else
-		self:LogError("Invalid recursion depth: " .. tostring(depth) .. " (must be 1-1000)")
+	self:LogError(zo_strformat(GetString(SI_LBE_INVALID_RECURSION_DEPTH), tostring(depth)))
 		return false
 	end
 end
@@ -200,13 +195,13 @@ local MAX_SAFE_ASCII = 126
 
 -- Error handling system with enhanced logging
 local function HandleError(message, errorCallback)
-	LibBinaryEncode:LogError("Error occurred: " .. tostring(message))
+	LibBinaryEncode:LogError(zo_strformat(GetString(SI_LBE_ERROR_OCCURRED), tostring(message)))
 	
 	if errorCallback and type(errorCallback) == "function" then
 		errorCallback(message)
 	else
 		-- Fallback to chat system if available
-		if CHAT_SYSTEM then
+		if CHAT_SYSTEM and LibBinaryEncode.config.showChatMessages then
 			CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': ' .. message)
 		end
 	end
@@ -278,7 +273,7 @@ end
 
 --Converts decimal to binary
 local function dec_bin(decNum,base)
-    local bits={}   
+    local bits={}
     for b = base, 1, -1 do
         bits[b] = decNum % 2  -- LuaJIT optimizes % better than math.fmod
         decNum = math.floor((decNum - bits[b]) / 2)
@@ -377,8 +372,8 @@ local function FlattenTableND(tbl,schemaTbl)
 			table.insert(tblKeys, k) 
 		end
 		-- sort the keys
-		table.sort(tblKeys)		
-		
+		table.sort(tblKeys)        
+        
 		-- use the keys to retrieve the values in the sorted order
 		for _, key in ipairs(tblKeys) do 
 			if schemaTbl[key] ~= nil then
@@ -393,7 +388,7 @@ local function FlattenTableND(tbl,schemaTbl)
 
 		return outTbl
 	end
-	
+    
 	return table.concat(NextDimension(tbl,schemaTbl))
 end
 
@@ -446,12 +441,12 @@ local function ExpandTableND(binStr,schema)
 		depth = depth or 0
 		if depth > MAX_RECURSION_DEPTH then
 			-- Prevent infinite recursion that could cause memory exhaustion
-			local errorMsg = string.format("Schema recursion depth exceeded maximum of %d levels at depth %d. This usually indicates circular references or extremely deep nesting. Consider flattening your schema structure.", MAX_RECURSION_DEPTH, depth)
+			local errorMsg = zo_strformat(GetString(SI_LBE_RECURSION_DEPTH_EXCEEDED), MAX_RECURSION_DEPTH, depth)
 			LibBinaryEncode:LogError(errorMsg)
 			
 			-- Also notify via chat system for immediate user awareness
-			if CHAT_SYSTEM then
-				CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': WARNING - Data truncated due to excessive schema depth')
+			if CHAT_SYSTEM and LibBinaryEncode.config.showChatMessages then
+				CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': ' .. GetString(SI_LBE_DATA_TRUNCATED_DEPTH))
 			end
 			
 			return {}, strPos  -- Return empty table to prevent crash but continue processing
@@ -461,7 +456,7 @@ local function ExpandTableND(binStr,schema)
 		-- populate the table that holds the keys
 		for k in pairs(tbl) do 
 			table.insert(tblKeys, k) 
-		end
+	end
 		-- sort the keys
 		table.sort(tblKeys)
 		
@@ -538,19 +533,19 @@ function LibBinaryEncode:Encode(binStr,addonName,purpose,base,errorCallback)
 	-- Input validation
 	if binStr == nil then
 		self:LogError("Encode called with nil input data")
-		return HandleError('Encode requires input data', errorCallback)
+	return HandleError(GetString(SI_LBE_ENCODE_REQUIRES_INPUT), errorCallback)
 	end
 	
 	-- Validate base parameter if provided
 	if base ~= nil and not SUPPORTED_BASES[base] then
 		self:LogError("Invalid base parameter", base)
-		return HandleError('Encode base must be 64 or 256', errorCallback)
+	return HandleError(GetString(SI_LBE_ENCODE_INVALID_BASE), errorCallback)
 	end
 	
 	-- Validate addon name and purpose if provided
 	if (addonName ~= nil and purpose == nil) or (addonName == nil and purpose ~= nil) then
 		self:LogError("Incomplete addon/purpose pair", addonName, purpose)
-		return HandleError('Encode requires both addon name and purpose, or neither', errorCallback)
+	return HandleError(GetString(SI_LBE_ENCODE_INCOMPLETE_PARAMS), errorCallback)
 	end
 	
 	--Prepend prefix if it exists
@@ -652,19 +647,19 @@ function LibBinaryEncode:DecodeToString(baseStr,addonName,purpose,base,errorCall
 	-- Input validation
 	if baseStr == nil or baseStr == "" then
 		self:LogError("DecodeToString called with empty input")
-		return HandleError('DecodeToString requires input data', errorCallback)
+	return HandleError(GetString(SI_LBE_DECODE_REQUIRES_INPUT), errorCallback)
 	end
 	
 	-- Validate base parameter if provided
 	if base ~= nil and not SUPPORTED_BASES[base] then
 		self:LogError("Invalid base parameter in DecodeToString", base)
-		return HandleError('DecodeToString base must be 64 or 256', errorCallback)
+	return HandleError(GetString(SI_LBE_DECODE_INVALID_BASE), errorCallback)
 	end
 	
 	-- Validate addon name and purpose consistency
 	if (addonName ~= nil and purpose == nil) or (addonName == nil and purpose ~= nil) then
 		self:LogError("Incomplete addon/purpose pair in DecodeToString", addonName, purpose)
-		return HandleError('DecodeToString requires both addon name and purpose, or neither', errorCallback)
+	return HandleError(GetString(SI_LBE_DECODE_INCOMPLETE_PARAMS), errorCallback)
 	end
 	
 	--Remove prefix and fetch base
@@ -811,7 +806,9 @@ end
 -- merge two tables into one dataset by overwriting where they share indexes (works with any values, not just binary)
 function LibBinaryEncode:MergeTables(origin, target)
 	if type(target) ~= 'table' then 
-		CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': MergeTables requires the second parameter to be a table')
+		if CHAT_SYSTEM and LibBinaryEncode.config.showChatMessages then
+			CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': ' .. GetString(SI_LBE_MERGE_REQUIRES_TABLE))
+		end
 		return false
 	end	
 	if type(origin) ~= 'table' or origin == {} then return target end
@@ -870,7 +867,9 @@ function LibBinaryEncode:CloneSchema(addonName,purpose)
 	-- CRITICAL FIX: Removed legacy AddLog call
 	-- LBE:AddLog('CloneSchema '..purpose)
 	if addonName == nil or purpose == nil then
-		CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': CloneSchema required an addon name and purpose')
+		if CHAT_SYSTEM and LibBinaryEncode.config.showChatMessages then
+			CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': ' .. GetString(SI_LBE_CLONE_REQUIRES_PARAMS))
+		end
 		return false
 	end
 
@@ -878,7 +877,9 @@ function LibBinaryEncode:CloneSchema(addonName,purpose)
 	local index,base,schema,schemaType = FetchPrefix(addonName,purpose)
 	
 	if index == false then
-		CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': CloneSchema requires an existing schema to copy')
+		if CHAT_SYSTEM and LibBinaryEncode.config.showChatMessages then
+			CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': ' .. GetString(SI_LBE_CLONE_REQUIRES_EXISTING))
+		end
 		return false
 	end
 	
@@ -942,12 +943,16 @@ end
 --Converts a table into another schema (must be the same dimension count)
 function LibBinaryEncode:ConvertSchema(tbl,addonName,purpose)
 	if type(tbl) ~= 'table' then
-		CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': ConvertSchema requires the decoded data as a table')
+		if CHAT_SYSTEM and LibBinaryEncode.config.showChatMessages then
+			CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': ' .. GetString(SI_LBE_CONVERT_REQUIRES_TABLE))
+		end
 		return false
 	end
 	
 	if addonName == nil or purpose== nil then
-		CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': ConvertSchema requires a schema to convert to')
+		if CHAT_SYSTEM and LibBinaryEncode.config.showChatMessages then
+			CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': ' .. GetString(SI_LBE_CONVERT_REQUIRES_SCHEMA))
+		end
 		return false
 	end
 	
@@ -955,7 +960,9 @@ function LibBinaryEncode:ConvertSchema(tbl,addonName,purpose)
 	local index,base,schema,schemaType = FetchPrefix(addonName,purpose)
 	
 	if index == false then
-		CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': ConvertSchema requires an existing schema to convert to')
+		if CHAT_SYSTEM and LibBinaryEncode.config.showChatMessages then
+			CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': ' .. GetString(SI_LBE_CONVERT_REQUIRES_EXISTING))
+		end
 		return false
 	end
 	
@@ -978,7 +985,7 @@ local function ExtractSchema(tbl)
 					ND = ND+1
 					outTbl[index] = NextDimension(data,oneD,ND)
 				else
-					oneD = oneD+1
+					oneD = oneD + 1
 					outTbl[index] = 0
 				end
 			end
@@ -990,13 +997,17 @@ local function ExtractSchema(tbl)
 		
 		--ensure this isn't an empty table
 		if (oneD+ND) == 0 then
-			CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': DefinePrefix does not allow empty tables as schema. Use nil instead')
+			if CHAT_SYSTEM and LibBinaryEncode.config.showChatMessages then
+				CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': ' .. GetString(SI_LBE_SCHEMA_NO_EMPTY_TABLES))
+			end
 			return		
 		end
 		--default to N dimensions
 		return outTbl, (ND > 0 and 2 or 1)
 	else
-		CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': DefinePrefix requires a table schema if schema is provided')
+		if CHAT_SYSTEM and LibBinaryEncode.config.showChatMessages then
+			CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': ' .. GetString(SI_LBE_SCHEMA_REQUIRES_TABLE))
+		end
 	end
 	return nil,nil
 end 
@@ -1031,12 +1042,16 @@ function LibBinaryEncode:DefinePrefix(prefix,addonName,purpose,base,schema)
 	
 	if addonName == nil or addonName == true or addonName == false then
 		self:LogError("DefinePrefix called without addon name")
-		CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': DefinePrefix requires addon name')
+		if CHAT_SYSTEM and LibBinaryEncode.config.showChatMessages then
+			CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': ' .. GetString(SI_LBE_PREFIX_REQUIRES_ADDON))
+		end
 		return false
 	end	
 	if purpose == nil or purpose == true or purpose == false then
 		self:LogError("DefinePrefix called without purpose", addonName)
-		CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': DefinePrefix requires a purpose for the prefix')
+		if CHAT_SYSTEM and LibBinaryEncode.config.showChatMessages then
+			CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': ' .. GetString(SI_LBE_PREFIX_REQUIRES_PURPOSE))
+		end
 		return false
 	end
 	--check if base is in list of allowed bases
@@ -1051,7 +1066,9 @@ function LibBinaryEncode:DefinePrefix(prefix,addonName,purpose,base,schema)
 			end	
 		end	
 		if not base_found then
-			CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': DefinePrefix requires an accepted base. Leave blank for default')
+			if CHAT_SYSTEM and LibBinaryEncode.config.showChatMessages then
+				CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': ' .. GetString(SI_LBE_PREFIX_REQUIRES_VALID_BASE))
+			end
 			return false
 		end
 	end
@@ -1066,25 +1083,33 @@ function LibBinaryEncode:DefinePrefix(prefix,addonName,purpose,base,schema)
 		end
 	end
 	if prefix == nil or prefix == false then
-		CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': DefinePrefix requires prefix')
+		if CHAT_SYSTEM and LibBinaryEncode.config.showChatMessages then
+			CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': ' .. GetString(SI_LBE_PREFIX_REQUIRED))
+		end
 		return false
 	elseif type(tonumber(prefix)) == "number" then
-		CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': DefinePrefix requires non-numeric prefix')
+		if CHAT_SYSTEM and LibBinaryEncode.config.showChatMessages then
+			CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': ' .. GetString(SI_LBE_PREFIX_NON_NUMERIC))
+		end
 	else
 		--check if in use	
 		if LibBinaryEncode.prefix[prefix] ~= nil then
-			CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': DefinePrefix requires unique prefix. Prefix "'..prefix..'" is in use by addon "'..LibBinaryEncode.prefix[prefix].addonName..'" and cannot be used by addon "'..addonName..'"')
+			if CHAT_SYSTEM and LibBinaryEncode.config.showChatMessages then
+				CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': ' .. zo_strformat(GetString(SI_LBE_PREFIX_MUST_BE_UNIQUE), prefix, LibBinaryEncode.prefix[prefix].addonName, addonName))
+			end
 			return false
 		else
 			--not in use, but check if it is a repeat purpose for this addon
 			if FetchPrefix(addonName,purpose) == false then
 				LibBinaryEncode.prefix[prefix] = {["addonName"]=addonName,["purpose"]=purpose,["base"]=base,["schema"]=schemaTable,["schemaType"]=schemaType}
-				self:LogInfo("Prefix registered successfully", "addon=" .. addonName, "purpose=" .. purpose, "prefix=" .. prefix)
+				self:LogInfo(GetString(SI_LBE_PREFIX_REGISTERED), "addon=" .. addonName, "purpose=" .. purpose, "prefix=" .. prefix)
 				self:TraceReturn("DefinePrefix", "true")
 				return true
 			else
 				self:LogWarning("Duplicate purpose for addon", addonName, purpose)
-				CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': DefinePrefix requires unique purpose per addon.')
+				if CHAT_SYSTEM and LibBinaryEncode.config.showChatMessages then
+					CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': ' .. GetString(SI_LBE_PURPOSE_MUST_BE_UNIQUE))
+				end
 				return false
 			end	
 		end	
@@ -1104,14 +1129,18 @@ function LibBinaryEncode:Parse(txtStr,addonName,purpose,dataToString,firstOnly)
 		if prefix ~= false then
 			prefixes[prefix] = {["addonName"]=addonName,["purpose"]=purpose,["base"]=base,["schema"]=schema,["schemaType"]=schemaType}
 		else
-			CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': Parse encountered nonexistent addon-purpose combination: ' .. addonName .. ' and ' .. purpose)
+			if CHAT_SYSTEM and LibBinaryEncode.config.showChatMessages then
+				CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': ' .. zo_strformat(GetString(SI_LBE_PARSE_NONEXISTENT_COMBO), addonName, purpose))
+			end
 			return {}
 		end	
 	--addon defined, return any from this	
 	elseif addonName ~= nil then
 		prefixes = FetchPrefixTable(addonName)
 		if next(prefixes) == nil then
-			CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': Parse encountered nonexistent addon: ' .. addonName)
+			if CHAT_SYSTEM and LibBinaryEncode.config.showChatMessages then
+				CHAT_SYSTEM:AddMessage(LibBinaryEncode.name .. ': ' .. zo_strformat(GetString(SI_LBE_PARSE_NONEXISTENT_ADDON), addonName))
+			end
 			return {}
 		end	
 	end
@@ -1170,7 +1199,7 @@ function LibBinaryEncode:ParseTrusted(txtStr,addonName,purpose)
 		--allow for the possibility of a previous version being found
 		local temp = LibBinaryEncode:ParseFirst(txtStr,addonName)
 		--something found
-		if #temp > 0 then
+		if temp and temp[1] then
 			--current version found
 			if temp[1].purpose == purpose then
 				return temp[1].data
@@ -1205,8 +1234,7 @@ function LibBinaryEncode.OnAddOnLoaded(eventCode,addOnName)
 	local currentGameAPI = GetAPIVersion()
 	if LibBinaryEncode.apiVersion and currentGameAPI < LibBinaryEncode.apiVersion then
 		LibBinaryEncode:Log(LibBinaryEncode.logLevel.WARNING, 
-			string.format(LIBRARY_NAME .. " expects API %d but game is running API %d. Some features may not work correctly.", 
-				LibBinaryEncode.apiVersion, currentGameAPI))
+			zo_strformat(GetString(SI_LBE_API_COMPATIBILITY_WARNING), LIBRARY_NAME, LibBinaryEncode.apiVersion, currentGameAPI))
 	end
 	
 	-- Initialize LibDebugLogger integration
@@ -1218,31 +1246,46 @@ function LibBinaryEncode.OnAddOnLoaded(eventCode,addOnName)
 	-- if LibBinaryEncode.Log.messages == nil then LibBinaryEncode.Log.messages = {} end
 	
 	-- Log startup information using the safe modern logging system
-	LibBinaryEncode:LogInfo(LIBRARY_NAME .. " v" .. (LibBinaryEncode.versionString or LibBinaryEncode.version) .. " (API " .. (LibBinaryEncode.apiVersion or "unknown") .. ") loaded successfully")
-	LibBinaryEncode:LogInfo("Debug logger available: " .. tostring(LibBinaryEncode.debugLogger ~= nil))
-	LibBinaryEncode:LogInfo("Legacy logging system disabled for memory safety")
+	LibBinaryEncode:LogInfo(zo_strformat(GetString(SI_LBE_LIBRARY_LOADED), LIBRARY_NAME, (LibBinaryEncode.versionString or LibBinaryEncode.version), (LibBinaryEncode.apiVersion or "unknown")))
+	LibBinaryEncode:LogInfo(zo_strformat(GetString(SI_LBE_DEBUG_LOGGER_STATUS), tostring(LibBinaryEncode.debugLogger ~= nil)))
+	LibBinaryEncode:LogInfo(GetString(SI_LBE_LEGACY_LOGGING_DISABLED))
 	
 	-- Do not call the disabled legacy logging function
 	-- LibBinaryEncode:AddLog('LBE Loaded',true,true)
+	
+	-- Register slash command for setting log level (after localization is loaded)
+	SLASH_COMMANDS = SLASH_COMMANDS or {}
+	if SLASH_COMMANDS["/lbe_log"] == nil then
+		SLASH_COMMANDS["/lbe_log"] = function(arg)
+		local levels = {
+			VERBOSE = 1, INFO = 2, WARNING = 3, ERROR = 4, CRITICAL = 5,
+			["1"] = 1, ["2"] = 2, ["3"] = 3, ["4"] = 4, ["5"] = 5
+		}
+		local input = arg and arg:match("%S+") or nil
+		local level = input and levels[input:upper()]
+		if level then
+			LibBinaryEncode:SetLogLevel(level)
+			local message = GetString(SI_LBE_LOG_LEVEL_CHANGED)
+			if message and message ~= "" then
+				d(zo_strformat(message, LIBRARY_NAME, input and input:upper() or "UNKNOWN", level))
+			else
+				-- Fallback if localization fails
+				d(LIBRARY_NAME .. " log level set to " .. (input and input:upper() or "UNKNOWN") .. " (" .. level .. ")")
+			end
+		else
+			local usage = GetString(SI_LBE_COMMAND_USAGE)
+			if usage and usage ~= "" then
+				d(usage)
+			else
+				-- Fallback if localization fails
+				d("Usage: /lbe_log [VERBOSE|INFO|WARNING|ERROR|CRITICAL|1-5]")
+			end
+		end
+		end
+	end
+	
 	EVENT_MANAGER:UnregisterForEvent(LibBinaryEncode.name, EVENT_ADD_ON_LOADED)
 end
 
 -- Always register for add-on loaded event (legacy logger flag no longer controls this)
 EVENT_MANAGER:RegisterForEvent(LibBinaryEncode.name, EVENT_ADD_ON_LOADED, LibBinaryEncode.OnAddOnLoaded)
-
--- Register slash command for setting log level
-SLASH_COMMANDS = SLASH_COMMANDS or {}
-SLASH_COMMANDS["/lbe_log"] = function(arg)
-    local levels = {
-        VERBOSE = 1, INFO = 2, WARNING = 3, ERROR = 4, CRITICAL = 5,
-        ["1"] = 1, ["2"] = 2, ["3"] = 3, ["4"] = 4, ["5"] = 5
-    }
-    local input = arg and arg:match("%S+") or nil
-    local level = input and levels[input:upper()]
-    if level then
-        LibBinaryEncode:SetLogLevel(level)
-        d(string.format(LIBRARY_NAME .. " log level set to %s (%d)", input and input:upper() or "UNKNOWN", level))
-    else
-        d("Usage: /lbe_log [VERBOSE|INFO|WARNING|ERROR|CRITICAL|1-5]")
-    end
-end
